@@ -6,11 +6,7 @@
 # https://github.com/actions/labeler/blob/master/README.md
 
 name: Releaser
-on:
-  workflow_dispatch:
-  release:
-    types: [published, prereleased]
-
+on: workflow_dispatch
 jobs:
   rebuild:
     runs-on: ubuntu-latest
