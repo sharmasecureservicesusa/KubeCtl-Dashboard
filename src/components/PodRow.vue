@@ -1,7 +1,6 @@
 <template>
-  <tr>
-    <td class="minimal_pad">{{ pod_namespace }}</td>
-    <td>{{ pod_name }}</td>
+  <tr @click="selectedRow">
+    <td class="name_css">{{ pod_name }}</td>
     <td class="minimal_pad">
       <div class="min_w_h">
         <v-progress-linear
@@ -10,6 +9,7 @@
           height="20px"
           :buffer-value="ready_container_percent"
           :value="ready_container_percent"
+          reverse
         >
           <v-spacer></v-spacer>
           {{ num_ready_containers }}/{{ num_comtainers }}
@@ -30,6 +30,7 @@
       <v-chip outlined ripple :color="pod_status_color">{{ pod_status_message }}</v-chip>
     </td>
     <td>{{ pod_pod_ip }}</td>
+    <td v-tooltip="{ content: this.pod_age_full }">{{ pod_age }}</td>
     <td>
       <v-menu left offset-y open-on-click>
         <template v-slot:activator="{ on }">
@@ -41,13 +42,13 @@
           </v-list-item>
         </v-list>
       </v-menu>
-      <v-dialog scrollable persistent v-model="dialog">
+      <v-dialog scrollable persistent v-model="describeDialog">
         <!-- v-if is necessary to mount every time dialog is opened -->
         <DescribeResource
-          v-if="dialog"
+          v-if="describeDialog"
           resourceType="pod"
           :resourceUID="row.metadata.uid"
-          @close="dialog = false"
+          @close="describeDialog = false"
         ></DescribeResource>
       </v-dialog>
       <v-dialog v-model="shellSelection" max-width="400px">
@@ -71,6 +72,8 @@
 
 <script>
 import DescribeResource from "./DescribeResource.vue";
+import { shortEnglishHumanizer } from '../js/date_helpers';
+import { extractContainterNames, ConsoleData, LogData } from '../js/k8_data_helpers';
 
 export default {
   props: {
@@ -80,7 +83,7 @@ export default {
   },
   data() {
     return {
-      dialog: false,
+      describeDialog: false,
       shellSelection: false,
       shellSelectionText: "bash",
       actions: [
@@ -104,8 +107,17 @@ export default {
     };
   },
   computed: {
+    pod_uid: function() {
+      return this.row.metadata.uid;
+    },
     pod_name: function() {
       return this.row.metadata.name;
+    },
+    pod_age_full: function() {
+      return new Date(this.row.status.startTime).toString();
+    },
+    pod_age: function() {
+      return shortEnglishHumanizer(Date.now() - Date.parse(this.row.status.startTime), { spacer: "", largest: 2, round: true, delimiter: "", serialComma: false });
     },
     pod_namespace: function() {
       return this.row.metadata.namespace;
@@ -211,22 +223,28 @@ export default {
   },
   methods: {
     deleteAction: function() {
-      this.$store.dispatch("podData/deletePod", this.row.metadata.uid);
+      this.$store.dispatch("k8Data/deletePod", this.row.metadata.uid);
     },
     viewLogsAction: function() {
-      this.$store.dispatch("podData/openLog", { podUid: this.row.metadata.uid });
-      this.$router.push("/log")
+      var containters = extractContainterNames(this.row);
+      var logData = new LogData(this.row.metadata.uid, this.pod_name, this.pod_namespace, containters.container, containters.initContainer);
+      this.$store.dispatch("openLogs/addOpenTab", { uid: this.row.metadata.uid, data: logData });
+      this.$router.push("/log?select=-1")
     },
     describeAction: function() {
-      this.dialog = true;
+      this.describeDialog = true;
     },
     openConsoleAction: function() {
       this.shellSelection = true;
     },
     openConsoleUsing: function() {
       this.shellSelection = false;
-      this.$store.dispatch("podData/openConsole", { podUid: this.row.metadata.uid, shellType: this.shellSelectionText });
-      this.$router.push("/console")
+      var consoleData = new ConsoleData(this.row.metadata.uid, this.pod_name, this.pod_namespace, this.shellSelectionText);
+      this.$store.dispatch("openConsoles/addOpenTab", { uid: this.row.metadata.uid, data: consoleData });
+      this.$router.push("/console?select=-1");
+    },
+    selectedRow: function() {
+      this.$emit("selected", this.pod_uid);
     }
   },
   components: {
@@ -235,7 +253,10 @@ export default {
 };
 </script>
 
-<style scoped>
+<style>
+.name_css {
+  max-width: 40vw;
+}
 .status_css {
   text-align: center;
   min-width: 150px;
@@ -245,7 +266,7 @@ export default {
 }
 .min_w_h {
   min-width: 130px;
-  width: fit-content;
+  width: 100%;
   display: flex;
   flex-direction: row;
 }

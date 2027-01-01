@@ -1,17 +1,6 @@
 <template>
   <v-app>
-    <v-navigation-drawer v-model="drawer" expand-on-hover clipped hide-overlay app permanent>
-      <v-list nav dense>
-        <v-list-item-group mandatory active-class="teal--text text--accent-4">
-          <v-list-item v-for="item in menuItems" :key="item.title" :to="item.link">
-            <v-list-item-icon>
-              <v-icon>mdi-{{ item.icon }}</v-icon>
-            </v-list-item-icon>
-            <v-list-item-title>{{ item.title }}</v-list-item-title>
-          </v-list-item>
-        </v-list-item-group>
-      </v-list>
-    </v-navigation-drawer>
+    <NavDrawer></NavDrawer>
 
     <v-app-bar app clipped-left color="teal lighten-1" class="text--lighten-5">
       <v-toolbar-title>Kube Dev Dashboard</v-toolbar-title>
@@ -21,6 +10,18 @@
           <v-icon>mdi-information-outline</v-icon>
         </v-badge>
       </v-app-bar-nav-icon>
+      <VDropdown :offset="[-15, -10]">
+        <v-app-bar-nav-icon>
+          <!-- This will be the popover reference (for the events and position) -->
+          <v-icon class="indicator rounded-circle" :class="{ blink: loading }" :style="{ background: determineColor }" small dense></v-icon>
+        </v-app-bar-nav-icon>
+        <!-- This will be the content of the popover -->
+          <template #popper>
+            <v-card tile outlined>
+              <v-card-text class="low-padding">{{ message }}</v-card-text>
+            </v-card>
+          </template>
+      </VDropdown>
     </v-app-bar>
     
     <!-- Sizes your content based upon application components -->
@@ -31,10 +32,10 @@
           <router-view></router-view>
         </keep-alive>
         <v-dialog v-model="aboutScreen" persistent max-width="480px">
-          <About
+          <AboutWindow
             v-if="aboutScreen"
             @close="aboutScreen = false">
-          </About>
+          </AboutWindow>
         </v-dialog>
       </v-container>
     </v-main>
@@ -45,12 +46,15 @@
 
 import { checkForUpdates, getCurrentVersion } from './js/helpers';
 
-import Home from "./components/Home.vue";
-import Setting from "./components/Setting.vue";
-import ConsoleGroups from './components/ConsoleGroups.vue'
-import LogGroups from './components/LogGroups.vue';
-import About from './components/About.vue';
-
+import NavDrawer from "./components/main/NavDrawer.vue"
+import DisplayNamespace from "./components/DisplayNamespace.vue"
+import DisplayDeployment from "./components/DisplayDeployment.vue"
+import DisplayPodData from "./components/DisplayPodData.vue"
+import DisplaySvcData from "./components/DisplaySvcData.vue"
+import SettingsPage from "./components/main/SettingsPage.vue";
+import ConsoleGroups from './components/console/ConsoleGroups.vue'
+import LogGroups from './components/log/LogGroups.vue';
+import AboutWindow from './components/main/AboutWindow.vue';
 
 import ElectronStore from 'electron-store'
 const store = new ElectronStore();
@@ -59,12 +63,19 @@ import VueRouter from "vue-router";
 
 const router = new VueRouter({
   routes: [
-    { path: "/", component: Home },
-    { path: "/setting", component: Setting },
+    { path: "/namespace", component: DisplayNamespace },
+    { path: "/deployment", component: DisplayDeployment },
+    { path: "/pod", component: DisplayPodData },
+    { path: "/svc", component: DisplaySvcData },
+    { path: "/setting", component: SettingsPage },
     { path: "/log", component: LogGroups },
     { path: "/console", component: ConsoleGroups },
+    { path: "/", redirect: "/pod" },
   ]
 });
+
+import { createNamespacedHelpers } from 'vuex'
+const { mapGetters } = createNamespacedHelpers('k8Data')
 
 export default {
   name: "App",
@@ -76,22 +87,40 @@ export default {
       updateInfo: {
         updateAvailable: false,
       },
-      menuItems: [
-        { icon: "home", title: "Home", link: "/" },
-        { icon: "math-log", title: "Log Group", link: "/log" },
-        { icon: "console", title: "Console Group", link: "/console" },
-      ]
     };
   },
+  computed: {
+    determineColor: function() {
+      var color = "radial-gradient(circle at 50% 50%, #eb321a, #eb321a, #ffffff)"
+      if(this.status) {
+        color = "radial-gradient(circle at 50% 50%, #1cf700, #49eb34, #ffffff)"
+      }
+      if(!this.status && this.loading) {
+        color = "radial-gradient(circle at 50% 50%, #e6df05, #e6df05, #ffffff)"
+      }
+      return color;
+    },
+    ...mapGetters({
+      message: 'getMessage',
+      status: 'getStatus',
+      loading: 'getLoading'
+    })
+
+  },
   created() {
-    this.updateChecker()
+    this.setNamespace();
+    this.updateChecker();
   },
   methods: {
-    updateChecker: function() {
+    setNamespace: function() {
+      var namespace = store.get("selected.namespace", "default");
+      this.$store.commit('k8Data/setSelectedNamespace', namespace)
+    },
+    updateChecker: async function() {
       var updateAvailableConfig = store.get("update.updateAvailable", false)
       this.updateInfo.updateAvailable = updateAvailableConfig;
 
-      var currentVersion = getCurrentVersion()
+      var currentVersion = getCurrentVersion().then(res => { return res});
       currentVersion = "v" + currentVersion
       var latestVersionConfig = store.get("update.latestVersion", currentVersion)
       
@@ -121,7 +150,8 @@ export default {
     }
   },
   components: {
-    About
+    AboutWindow,
+    NavDrawer
   }
 };
 </script>
@@ -133,5 +163,23 @@ export default {
     align-items: stretch;
     height: 100%;
     min-height: 200px;
+  }
+  .indicator {
+    background-clip: content-box;
+    height: 10px !important;
+    width: 10px !important;
+    box-shadow: 0px 0px 15px 1px white;
+  }
+  .low-padding {
+    padding: 4px;
+  }
+
+  @keyframes blink {
+    50% {
+      opacity: 0.0;
+    }
+  }
+  .blink {
+    animation: blink 1s step-start 0s infinite;
   }
 </style>

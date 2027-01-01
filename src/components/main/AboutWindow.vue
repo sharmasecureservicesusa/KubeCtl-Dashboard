@@ -3,7 +3,7 @@
         <v-container class="about-border">
         <v-row align="center" justify="center" no-gutters>
             <v-col cols="12">
-                <v-img @click="openHome" class="mx-auto hover-arrow" max-width="210px" max-height="210px" contain src="../assets/logo.png"></v-img>
+                <v-img @click="openHome" class="mx-auto hover-arrow" max-width="210px" max-height="210px" contain src="../../assets/logo.png"></v-img>
                 <v-card-title @click="openHome" class="text-h4 justify-center hover-arrow">{{ title }}</v-card-title>
                 <v-card-subtitle class="text-subtitle-1 text-center">{{ description }}</v-card-subtitle>
                 <v-spacer></v-spacer>
@@ -37,7 +37,7 @@
 </template>
 
 <script>
-import { checkForUpdates, getCurrentVersion } from '../js/helpers';
+import { checkForUpdates, getCurrentVersion } from '../../js/helpers';
 import { shell } from 'electron';
 
 export default {
@@ -48,7 +48,7 @@ export default {
             copyright: "Licenced under Mozilla Public License 2.0.",
             homepage: "https://prsh9.github.io/KubeCtl-Dashboard/",
             bugReportLink: "https://github.com/prsh9/KubeCtl-Dashboard/issues",
-            currentVersion: getCurrentVersion(),
+            currentVersion: 'Determining...',
             latestVersionText: "Checking...",
             latestVersionLink: "",
             updateAvailable: false,
@@ -56,9 +56,19 @@ export default {
         }
     },
     mounted() {
+        this.resolveCurrentVersion();
         this.checkUpdate();
     },
     methods: {
+        resolveCurrentVersion: function() {
+            var vm = this;
+            getCurrentVersion().then((res) => {
+                vm.currentVersion = res;
+            }, (err) => {
+                console.log("Error while resolving current version " + err);
+                vm.currentVersion = "error"
+            });
+        },
         checkUpdate: function() {
             var vm = this;
             vm.checkingForUpdates = true;
